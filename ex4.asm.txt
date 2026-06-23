@@ -1,0 +1,124 @@
+# ex4.asm
+# Exercise 4
+
+# Start-up and clean-up code copied from stub1.asm
+# BEGINNING of start-up & clean-up code. Do NOT edit this code.
+	.data
+exit_msg_1:	.asciiz	"***About to exit. main returned "
+exit_msg_2:	.asciiz	".***\n"
+main_rv:	.word	0
+
+	.text
+	# adjust $sp, then call main
+	addi	$t0, $zero, -32		# $t0 = 0xffffffe0
+	and	$sp, $sp, $t0		# round $sp down to multiple of 32
+	jal	main
+	nop
+
+	# when main is done, print its return value, then halt the program
+	add	$a0, $v0, $zero		# copy return value to $a0
+	li	$v0, 1			# print integer service
+	syscall
+	li	$v0, 4			# print string service
+	la	$a0, exit_msg_2		# address of string to print
+	syscall
+	li	$v0, 10			# exit service
+	syscall
+	nop
+# END of start-up & clean-up code.
+
+
+# ------------------------------------------------------------------
+# Global Data Section
+# ------------------------------------------------------------------
+	.data
+	# int foo[8] = {0xd3, 0xe3, 0xf3, 0xc3, 0x83, 0x93, 0xa3, 0xb3};
+	.globl foo
+foo:	.word 0xd3, 0xe3, 0xf3, 0xc3, 0x83, 0x93, 0xa3, 0xb3
+
+	# int bar[8] = {0x80, 0x70, 0x60, 0x50, 0x40, 0x30, 0x30, 0x10};
+	.globl bar
+bar:	.word 0x80, 0x70, 0x60, 0x50, 0x40, 0x30, 0x30, 0x10
+
+
+# ------------------------------------------------------------------
+# Main Program
+# ------------------------------------------------------------------
+# Register Mapping for Local Variables:
+#   int min     -> $s0
+#   int i       -> $s1
+#   int *p      -> $s2
+#   int *q      -> $s3
+#   int *stop   -> $s4
+#   base of foo -> $s5 (helper)
+#   base of bar -> $s6 (helper)
+
+	.text
+	.globl	main
+main:
+	# Initialize base addresses
+	la	$s5, foo		# Load address of foo
+	la	$s6, bar		# Load address of bar
+
+	# ---------------------------------------------------------
+	# Part 1: Find Minimum
+	# min = foo[0];
+	# i = 1;
+	# while (i < 8) { if (foo[i] < min) min = foo[i]; i++; }
+	# ---------------------------------------------------------
+
+	lw	$s0, 0($s5)		# min = foo[0]
+	addi	$s1, $zero, 1		# i = 1
+	addi	$t9, $zero, 8		# limit = 8
+
+LoopMin:
+	# while (i < 8)
+	slt	$t0, $s1, $t9		# if (i < 8) $t0 = 1
+	beq	$t0, $zero, EndLoopMin	# if (i >= 8) goto EndLoopMin
+
+	# Calculate address of foo[i] -> base + (i * 4)
+	sll	$t1, $s1, 2		# $t1 = i * 4
+	add	$t2, $s5, $t1		# $t2 = &foo[i]
+	lw	$t3, 0($t2)		# $t3 = foo[i]
+
+	# if (foo[i] < min)
+	slt	$t4, $t3, $s0		# if (foo[i] < min) $t4 = 1
+	beq	$t4, $zero, SkipUpdate	# if not smaller, skip update
+
+	add	$s0, $zero, $t3		# min = foo[i]
+
+SkipUpdate:
+	addi	$s1, $s1, 1		# i++
+	j	LoopMin
+
+EndLoopMin:
+
+	# ---------------------------------------------------------
+	# Part 2: Copy bar to foo in reverse
+	# p = foo + 8;
+	# for (q = bar, stop = q + 8; q != stop; q++) { p--; *p = *q; }
+	# ---------------------------------------------------------
+	
+	# Note: foo + 8 in C pointer arithmetic means foo + (8 * 4 bytes) = foo + 32
+	addi	$s2, $s5, 32		# p = foo + 8 (pointers)
+	
+	add	$s3, $zero, $s6		# q = bar
+	addi	$s4, $s3, 32		# stop = q + 8 (pointers)
+
+LoopCopy:
+	# Check loop condition: q != stop
+	beq	$s3, $s4, EndLoopCopy	# if (q == stop) exit loop
+
+	addi	$s2, $s2, -4		# p--
+	
+	lw	$t0, 0($s3)		# load *q into temp
+	sw	$t0, 0($s2)		# store temp into *p
+	
+	addi	$s3, $s3, 4		# q++
+	j	LoopCopy
+
+EndLoopCopy:
+
+	# Return 0
+	add	$v0, $zero, $zero
+	jr	$ra

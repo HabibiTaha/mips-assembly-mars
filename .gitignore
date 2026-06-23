@@ -1,0 +1,15 @@
+# Assembly and Editor outputs
+*.class
+*.log
+.DS_Store
+
+# Document / PDF filters
+*.pdf
+*.docx
+*.doc
+
+# Environment configurations
+.env
+.env.*
+.vscode/
+.idea/
